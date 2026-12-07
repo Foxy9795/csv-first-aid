@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Inspect and clean CSV files locally."><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>CSV First Aid</title><link rel="stylesheet" href="style.css"><script src="csv-core.js" defer></script><script src="app.js" defer></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Inspect and clean CSV files locally."><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>CSV First Aid</title><link rel="stylesheet" href="style.css"><script src="csv-core.js" defer></script><script src="csv-workbench.js" defer></script><script src="app.js" defer></script></head>
 <body><main>
 <header><p class="label">LOCAL DATA TOOL</p><h1>CSV First Aid</h1><p>Find broken rows and preview repairs before exporting. Your file stays in this tab.</p></header>
 <div class="layout">
@@ -11,10 +11,24 @@
 <label for="out">Output delimiter</label><select id="out"><option value="same">Same as input</option><option value=",">Comma (,)</option><option value=";">Semicolon (;)</option><option value="tab">Tab</option><option value="|">Pipe (|)</option></select>
 <fieldset><legend>Optional changes</legend><label><input type="checkbox" id="trim"> Trim whitespace</label><label><input type="checkbox" id="blank"> Remove blank rows</label><label><input type="checkbox" id="pad"> Fill missing trailing cells</label><label><input type="checkbox" id="safe" checked> Prefix formula-like cells with an apostrophe</label></fieldset>
 <p class="small">Formula protection can change legitimate values such as negative numbers. Check the preview.</p>
+<details class="advanced" id="workbench"><summary>Column layout, duplicate review, and recipes</summary>
+<p class="small">Column numbers refer to the original input, starting at 1. Blank settings leave all columns and records as-is.</p>
+<label><input type="checkbox" id="header"> First record contains headers</label>
+<label for="keys">Duplicate key column numbers</label><input id="keys" type="text" maxlength="2500" placeholder="1 or 1,3">
+<label><input type="checkbox" id="duplicates"> Remove only identical repeats under the selected key</label>
+<p class="small">If rows share a key but differ anywhere, every row in that group is kept. Blank keys are kept.</p>
+<label for="order">Output columns in the order you want</label><input id="order" type="text" maxlength="2500" placeholder="3,1,2">
+<label for="rename">Rename headers, one per line</label><textarea id="rename" rows="3" maxlength="4000" placeholder="2=Customer name"></textarea>
+<label for="recipe">Reusable recipe (settings only, not spreadsheet rows)</label><textarea id="recipe" rows="3" maxlength="20000"></textarea>
+<div class="buttons"><button id="make-recipe" type="button">Create recipe text</button><button id="apply-recipe" type="button">Apply recipe text</button><button id="work-example" type="button">Load workbench demo</button></div>
+<p id="recipe-status" class="small" role="status"></p>
+</details>
 <div class="buttons"><button class="primary" id="analyze" type="button">Analyze and preview</button><button id="download" type="button" disabled>Download copy</button></div>
 </section>
 </div>
 <p id="status" role="status" aria-live="polite">Open a file, paste CSV, or load the sample.</p>
-<section id="results" hidden><h2>3 · Inspect the output</h2><div id="stats"></div><p id="changes"></p><div class="scroll" tabindex="0" role="region" aria-label="Output preview"><table><caption id="caption">Output preview</caption><thead id="head"></thead><tbody id="body"></tbody></table></div></section>
+<section id="results" hidden><h2>3 · Inspect the output</h2><div id="stats"></div><p id="changes"></p><div id="work-report" hidden><h3>Column and duplicate review</h3><p id="work-stats"></p><ul id="work-issues"></ul>
+<label id="omit-review" hidden><input type="checkbox" id="omit-confirm"> I reviewed the excluded columns and want to export without them</label>
+<button id="save-report" type="button">Download quality report (JSON)</button></div><div class="scroll" tabindex="0" role="region" aria-label="Output preview"><table><caption id="caption">Output preview</caption><thead id="head"></thead><tbody id="body"></tbody></table></div></section>
 <footer>Works offline · No dependencies or uploads · 5 MiB file and 300,000 cell limits</footer>
 </main></body></html>

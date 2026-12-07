@@ -80,11 +80,25 @@ async function run() {
     await evalPage("document.getElementById('source').value = '\\\"unclosed'; document.getElementById('analyze').click()");
     assert.match(await evalPage("document.getElementById('status').textContent"),/Unclosed/);
     assert.equal(await evalPage("document.getElementById('download').disabled"),true);
+    await evalPage("document.getElementById('workbench').open = true; document.getElementById('work-example').click()");
+    assert.match(await evalPage("document.getElementById('work-stats').textContent"),/1 conflicting groups kept/);
+    assert.match(await evalPage("document.getElementById('work-issues').textContent"),/4, 5/);
+    assert.equal(await evalPage("document.getElementById('download').disabled"),true);
+    await evalPage("document.getElementById('omit-confirm').click(); document.getElementById('download').click()");
+    const upgraded = await until(()=>fs.readFile(path.join(dl,'workbench-demo-cleaned.csv'),'utf8'));
+    assert.equal(upgraded,'order_id,Order status,customer\r\n0007,Queued,Amira\r\n0008,Queued,Omar\r\n0008,Shipped,Omar\r\n,Queued,Unknown\r\n');
+    await evalPage("document.getElementById('save-report').click(); document.getElementById('make-recipe').click()");
+    const report = JSON.parse(await until(()=>fs.readFile(path.join(dl,'csv-quality-report.json'),'utf8')));
+    assert.equal(report.removedDuplicates,1); assert.equal(report.conflictingGroups,1); assert.equal(report.omittedColumns,1);
+    assert.doesNotMatch(JSON.stringify(report),/Amira|0007|Priority/);
+    await evalPage("document.getElementById('keys').value='2'; document.getElementById('apply-recipe').click(); document.getElementById('analyze').click()");
+    assert.equal(await evalPage("document.getElementById('keys').value"),'1');
+    assert.equal(await evalPage("document.getElementById('download').disabled"),true);
     // A narrow viewport switches the source/settings cards to a single column.
     await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,mobile:true,deviceScaleFactor:1});
     assert.equal(await evalPage("getComputedStyle(document.querySelector('.layout')).gridTemplateColumns.split(' ').length"),1);
     assert.deepEqual(exceptions,[]);
-    console.log('Edge/Chromium smoke passed: offline file entry, sample, fixes, actual download, file upload, literal HTML, clear, malformed input, mobile-width layout.');
+    console.log('Edge/Chromium smoke passed: offline file entry, sample, fixes, actual download, file upload, literal HTML, clear, malformed input, gated projection, conflict preservation, quality report, recipe replay, mobile-width layout.');
   } finally {
     if (socket) socket.close();
     browser.kill();
@@ -93,4 +107,3 @@ async function run() {
   }
 }
 run().catch(err=>{console.error(err);process.exitCode=1;});
-
