@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Inspect and clean CSV files locally."><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>CSV First Aid</title><link rel="stylesheet" href="style.css"><script src="csv-core.js" defer></script><script src="app.js" defer></script></head>
+<body><main>
+<header><p class="label">LOCAL DATA TOOL</p><h1>CSV First Aid</h1><p>Find broken rows and preview repairs before exporting. Your file stays in this tab.</p></header>
+<div class="layout">
+<section id="source-panel"><h2>1 · Add your data</h2><label for="file">Open UTF-8 file</label><input id="file" type="file" accept=".csv,.tsv,.txt,text/*">
+<label for="source">Or paste your data</label><textarea id="source" spellcheck="false" rows="8" maxlength="5242880" placeholder="name,email&#10;Example,example@example.test"></textarea>
+<div class="buttons"><button id="example" type="button">Load sample</button><button id="clear" type="button">Clear</button></div>
+</section>
+<section><h2>2 · Choose repairs</h2><label for="separator">Input delimiter</label><select id="separator"><option value="auto">Auto-detect</option><option value=",">Comma (,)</option><option value=";">Semicolon (;)</option><option value="tab">Tab</option><option value="|">Pipe (|)</option></select>
+<label for="out">Output delimiter</label><select id="out"><option value="same">Same as input</option><option value=",">Comma (,)</option><option value=";">Semicolon (;)</option><option value="tab">Tab</option><option value="|">Pipe (|)</option></select>
+<fieldset><legend>Optional changes</legend><label><input type="checkbox" id="trim"> Trim whitespace</label><label><input type="checkbox" id="blank"> Remove blank rows</label><label><input type="checkbox" id="pad"> Fill missing trailing cells</label><label><input type="checkbox" id="safe" checked> Prefix formula-like cells with an apostrophe</label></fieldset>
+<p class="small">Formula protection can change legitimate values such as negative numbers. Check the preview.</p>
+<div class="buttons"><button class="primary" id="analyze" type="button">Analyze and preview</button><button id="download" type="button" disabled>Download copy</button></div>
+</section>
+</div>
+<p id="status" role="status" aria-live="polite">Open a file, paste CSV, or load the sample.</p>
+<section id="results" hidden><h2>3 · Inspect the output</h2><div id="stats"></div><p id="changes"></p><div class="scroll" tabindex="0" role="region" aria-label="Output preview"><table><caption id="caption">Output preview</caption><thead id="head"></thead><tbody id="body"></tbody></table></div></section>
+<footer>Works offline · No dependencies or uploads · 5 MiB file and 300,000 cell limits</footer>
+</main></body></html>
