@@ -2,6 +2,14 @@
 
 Open a CSV, preview what needs fixing, and download a clean copy without uploading your data.
 
+## Related tools maintained here
+
+Each tool keeps its own interface and setup. Start in its README; it does not need the other tools installed. File issues in this repository and include the tool name.
+
+| Tool | What it does |
+| --- | --- |
+| [notebook-relay](tools/notebook-relay/README.md) | Run trusted notebooks locally with durable logs and results. |
+
 ## Get started
 
 1. Download this repository as a ZIP, extract it, and open **index.html** in a modern browser. Keep the HTML, CSS and three app scripts together. No server, account, installs, or internet connection needed.
