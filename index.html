@@ -19,6 +19,8 @@
 <p class="small">If rows share a key but differ anywhere, every row in that group is kept. Blank keys are kept.</p>
 <label for="order">Output columns in the order you want</label><input id="order" type="text" maxlength="2500" placeholder="3,1,2">
 <label for="rename">Rename headers, one per line</label><textarea id="rename" rows="3" maxlength="4000" placeholder="2=Customer name"></textarea>
+<label for="checks">Check original columns without changing data</label><textarea id="checks" rows="3" maxlength="4000" placeholder="2=date!&#10;3=decimal"></textarea>
+<p class="small">One original column per line. Formats: integer, decimal, date (YYYY-MM-DD). Add ! to require a value.</p>
 <label for="recipe">Reusable recipe (settings only, not spreadsheet rows)</label><textarea id="recipe" rows="3" maxlength="20000"></textarea>
 <div class="buttons"><button id="make-recipe" type="button">Create recipe text</button><button id="apply-recipe" type="button">Apply recipe text</button><button id="work-example" type="button">Load workbench demo</button></div>
 <p id="recipe-status" class="small" role="status"></p>
@@ -27,7 +29,7 @@
 </section>
 </div>
 <p id="status" role="status" aria-live="polite">Open a file, paste CSV, or load the sample.</p>
-<section id="results" hidden><h2>3 · Inspect the output</h2><div id="stats"></div><p id="changes"></p><div id="work-report" hidden><h3>Column and duplicate review</h3><p id="work-stats"></p><ul id="work-issues"></ul>
+<section id="results" hidden><h2>3 · Inspect the output</h2><div id="stats"></div><p id="changes"></p><div id="work-report" hidden><h3>Column and duplicate review</h3><p id="work-stats"></p><ul id="work-issues"></ul><p id="check-summary"></p><ul id="check-issues"></ul>
 <label id="omit-review" hidden><input type="checkbox" id="omit-confirm"> I reviewed the excluded columns and want to export without them</label>
 <button id="save-report" type="button">Download quality report (JSON)</button></div><div class="scroll" tabindex="0" role="region" aria-label="Output preview"><table><caption id="caption">Output preview</caption><thead id="head"></thead><tbody id="body"></tbody></table></div></section>
 <footer>Works offline · No dependencies or uploads · 5 MiB file and 300,000 cell limits</footer>

@@ -42,3 +42,30 @@ test('valid recipe round trip; invalid, unknown or missing fields rejected',()=>
   for(const invalid of [{...recipe,secret:'x'},{...recipe,pad:'false'},{...recipe,separator:'z'},null,[],{version:2}])
     assert.throws(()=>parseRecipe(JSON.stringify(invalid)));
 });
+
+test('declared source formats find same-width corruption without changing any values', () => {
+  const work = require('./csv-workbench.js');
+  const rows = [['id','date','amount'], ['0007','2024-02-29','1.50'], ['0008','1.50','2024-02-29'],
+    ['0009','2026-02-29','3'], ['0010','',''], ['0011','2000-02-29','-2.50'], ['0012','1900-02-29','123e2']];
+  const actual = work.analyze(rows, {header:true, checks:'2=date!\n3=decimal'});
+  assert.deepEqual(actual.output, rows);
+  assert.deepEqual(actual.columnChecks, {affectedRows:4, mismatches:6, columns:[
+    {column:2,format:'date',required:true,count:4,rows:[3,4,5,7]},
+    {column:3,format:'decimal',required:false,count:2,rows:[3,7]}
+  ]});
+  assert.doesNotMatch(JSON.stringify(actual.columnChecks), /0007|0008|1\.50|1900/);
+  const projected = work.analyze(rows, {header:true, checks:'2=date!', order:'1,3'});
+  assert.deepEqual(projected.columnChecks.columns[0].rows,[3,4,5,7]);
+  assert.throws(() => work.analyze(rows, {checks:'1=date\n1=integer'}), /different original column/);
+  assert.throws(() => work.analyze(rows, {checks:'4=date'}), /different original column/);
+  assert.throws(() => work.analyze(rows, {checks:'1=unknown'}), /different original column/);
+});
+
+test('legacy recipes get empty column checks and keeps typed recipe validation', () => {
+  const work = require('./csv-workbench.js');
+  const prior={version:1,separator:'auto',out:'same',trim:false,blank:false,pad:false,safe:true,
+    header:false,duplicates:false,keys:'',order:'',rename:''};
+  assert.equal(work.parseRecipe(JSON.stringify(prior)).checks,'');
+  assert.equal(work.parseRecipe(JSON.stringify({...prior,checks:'1=integer!'})).checks,'1=integer!');
+  assert.throws(() => work.parseRecipe(JSON.stringify({...prior,checks:3})), /checks/);
+});

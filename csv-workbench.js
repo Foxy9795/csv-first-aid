@@ -17,6 +17,45 @@
       return +token;
     });
   }
+  function date(value) {
+    const m = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(value);
+    if (!m) return false;
+    const [year, month, day] = m.slice(1).map(Number);
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    return year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1];
+  }
+  const formats = {
+    integer: value => /^[+-]?[0-9]+$/.test(value),
+    decimal: value => /^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(value),
+    date
+  };
+  function contract(rows, start, width, text) {
+    if (text.length > 4000) throw Error('Column checks exceed 4,000 characters.');
+    const rules = new Map();
+    for (const line of text.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      const m = /^([1-9][0-9]{0,5})\s*=\s*(integer|decimal|date)(!?)$/.exec(line.trim());
+      if (!m || +m[1] > width || rules.has(+m[1]))
+        throw Error('Column checks: use a different original column number per line, e.g. 2=date! or 3=decimal.');
+      rules.set(+m[1], {column:+m[1], format:m[2], required:m[3] === '!', count:0, rows:[]});
+      if (rules.size > 20) throw Error('Choose at most 20 column checks.');
+    }
+    const dataRows = rows.length - start;
+    if (dataRows * rules.size > 1000000) throw Error('Column checks would exceed one million cells.');
+    let affectedRows = 0, mismatches = 0;
+    for (let i = start; rules.size && i < rows.length; i++) {
+      let affected = false;
+      for (const rule of rules.values()) {
+        const v = valueOf(rows[i], rule.column).trim();
+        if (v === '' ? !rule.required : formats[rule.format](v)) continue;
+        rule.count++; mismatches++; affected = true;
+        if (rule.rows.length < 8) rule.rows.push(i + 1);
+      }
+      if (affected) affectedRows++;
+    }
+    return { affectedRows, mismatches, columns:[...rules.values()] };
+  }
   function analyze(rows, config = {}) {
     const width = rows.reduce((n, row) => Math.max(n, row.length), 0);
     const keys = columns(config.keys || '', 'Duplicate keys', width);
@@ -34,6 +73,7 @@
       rename.set(+col, name);
     }
     const start = config.header && rows.length ? 1 : 0;
+    const columnChecks = contract(rows, start, width, config.checks || '');
     if (rename.size && !start) throw Error('Mark the first row as headers before renaming columns.');
     if (config.removeDuplicates && !keys.length) throw Error('Choose key columns before removing exact duplicates.');
     if (keys.length && (rows.length-start)*keys.length > 1000000)
@@ -92,22 +132,23 @@
         else names.add(v);
       }
     }
-    return {output:retained, issues, duplicateGroups, conflictingGroups, exactDuplicates,
+    return {output:retained, columnChecks, issues, duplicateGroups, conflictingGroups, exactDuplicates,
       removedDuplicates:pending.size, missingKeys, omittedColumns, omittedCells, emptyHeaders, duplicateHeaders};
   }
   const schema = {
     separator:['auto',',',';','tab','|'], out:['same',',',';','tab','|'],
     trim:'boolean', blank:'boolean', pad:'boolean', safe:'boolean', header:'boolean', duplicates:'boolean',
-    keys:'string', order:'string', rename:'string'
+    keys:'string', order:'string', rename:'string', checks:'string'
   };
   function parseRecipe(json) {
     if (json.length > 20000) throw Error('Recipe exceeds the 20,000-character limit.');
     let o;
     try { o=JSON.parse(json); } catch { throw Error('Recipe is not valid JSON.'); }
+    if (o && o.version === 1 && !Object.hasOwn(o, 'checks')) o.checks = '';
     if (!o || o.version !== 1 || Object.keys(o).length !== Object.keys(schema).length+1)
       throw Error('Expected a complete version 1 recipe from CSV First Aid.');
     for (const [name, type] of Object.entries(schema))
-      if (Array.isArray(type) ? !type.includes(o[name]) : typeof o[name] !== type)
+      if (Array.isArray(type) ? !type.includes(o[name]) : typeof o[name] !== type || (name === 'checks' && o[name].length > 4000))
         throw Error('Recipe has an invalid or missing setting: ' + name + '.');
     return o;
   }

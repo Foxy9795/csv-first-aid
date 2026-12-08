@@ -21,7 +21,7 @@ function run() {
     const raw = api.parse(source, sep);
     const info = api.inspect(raw);
     const plan = work.analyze(raw, {header:$('header').checked, keys:$('keys').value, order:$('order').value,
-      rename:$('rename').value, removeDuplicates:$('duplicates').checked});
+      rename:$('rename').value, checks:$('checks').value, removeDuplicates:$('duplicates').checked});
     const {output, changes} = api.repair(plan.output, {
       trim: $('trim').checked, removeBlank: $('blank').checked, pad: $('pad').checked, spreadsheet: $('safe').checked
     });
@@ -60,6 +60,12 @@ function run() {
       audit.omittedCells + ' nonempty input cells excluded by projection.';
     $('work-issues').replaceChildren(...audit.issues.map(issue => element('li', issue.type + ': input records ' +
       issue.rows.join(', ') + (issue.count > issue.rows.length ? ' (sample)' : '') + '.')));
+    const check = audit.columnChecks;
+    $('check-summary').textContent = check.columns.length ? check.mismatches + ' column check mismatches in ' +
+      check.affectedRows + ' original records. Values are not changed.' : '';
+    $('check-issues').replaceChildren(...check.columns.filter(rule => rule.count).map(rule => element('li',
+      'Original column ' + rule.column + ' (' + rule.format + '): ' + rule.count + ' mismatches; records ' +
+      rule.rows.join(', ') + (rule.count > rule.rows.length ? ' (sample).' : '.'))));
     $('work-report').hidden = false;
     $('omit-review').hidden = !audit.omittedColumns;
     updateExport();
@@ -67,7 +73,7 @@ function run() {
 }
 $('source').addEventListener('input', () => { readVersion++; dirty(); });
 for (const id of Object.keys(work.schema)) $(id).addEventListener(
-  ['keys','order','rename'].includes(id) ? 'input' : 'change', () => dirty());
+  ['keys','order','rename','checks'].includes(id) ? 'input' : 'change', () => dirty());
 function updateExport() {
   $('download').disabled = !result || !result.output.length ||
     (result.report.omittedColumns > 0 && !$('omit-confirm').checked);
@@ -94,7 +100,7 @@ $('work-example').addEventListener('click', () => {
   readVersion++; $('file').value=''; filename='workbench-demo-cleaned';
   $('source').value='order_id,customer,status,notes\n0007,Amira,Queued,Priority\n0007,Amira,Queued,Priority\n0008,Omar,Queued,Review\n0008,Omar,Shipped,Review\n,Unknown,Queued,No key\n';
   setSettings({separator:'auto',out:'same',trim:false,blank:false,pad:false,safe:true,header:true,
-    duplicates:true,keys:'1',order:'1,3,2',rename:'3=Order status'});
+    duplicates:true,keys:'1',order:'1,3,2',rename:'3=Order status',checks:''});
   run();
 });
 $('analyze').addEventListener('click', run);

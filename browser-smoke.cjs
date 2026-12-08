@@ -105,6 +105,22 @@ async function run() {
     await evalPage("document.getElementById('keys').value='2'; document.getElementById('apply-recipe').click(); document.getElementById('analyze').click()");
     assert.equal(await evalPage("document.getElementById('keys').value"),'1');
     assert.equal(await evalPage("document.getElementById('download').disabled"),true);
+    await evalPage(String.raw`(() => {
+      for (const [id,value] of Object.entries({source:'id,date,amount\n1,2024-02-29,2.50\n2,2.50,2024-02-29',keys:'',order:'',rename:'',checks:'2=date!\n3=decimal'}))
+        document.getElementById(id).value=value;
+      document.getElementById('duplicates').checked=false;
+      document.getElementById('analyze').click();
+    })()`);
+    assert.match(await evalPage("document.getElementById('check-summary').textContent"),/2 column check mismatches in 1 original records/);
+    assert.match(await evalPage("document.getElementById('check-issues').textContent"),/records 3/);
+    await evalPage("document.getElementById('make-recipe').click()");
+    assert.equal(await evalPage("JSON.parse(document.getElementById('recipe').value).checks"),'2=date!\n3=decimal');
+    await fs.unlink(path.join(dl,'csv-quality-report.json'));
+    await evalPage("document.getElementById('save-report').click()");
+    const contractReport = JSON.parse(await until(()=>fs.readFile(path.join(dl,'csv-quality-report.json'),'utf8')));
+    assert.equal(contractReport.input.ragged,0);
+    assert.equal(contractReport.columnChecks.mismatches,2);
+    assert.doesNotMatch(JSON.stringify(contractReport),/2024-02-29|2\.50/);
     // A narrow viewport switches the source/settings cards to a single column.
     await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,mobile:true,deviceScaleFactor:1});
     assert.equal(await evalPage("getComputedStyle(document.querySelector('.layout')).gridTemplateColumns.split(' ').length"),1);
