@@ -20,6 +20,17 @@ test('delimiter detection handles four formats and warns on ties',() => {
   assert.equal(guess('a\nb').uncertain,true);
   assert.equal(guess('a,b;c\nd,e;f').uncertain,true);
 });
+test('auto-detection does not fall back to the wrong delimiter at the import cap',() => {
+  for (const sep of [',',';','\t','|']) {
+    const text = ('a' + sep + 'b\n').repeat(150001);
+    assert.deepEqual(guess(text),{sep,uncertain:false});
+    assert.throws(()=>parse(text,guess(text).sep),/300,000-cell/);
+  }
+  const wide = 'x,'.repeat(300000) + 'x';
+  assert.deepEqual(guess(wide),{sep:',',uncertain:false});
+  assert.throws(()=>parse(wide,guess(wide).sep),/300,000-cell/);
+  assert.deepEqual(guess(('a;"line one\nline two"\r\n').repeat(155)),{sep:';',uncertain:false});
+});
 test('diagnostics independently count rows and formula-like cells',() => {
   assert.deepEqual(inspect([['a','b'],['abc'],['',' '],[' +1','z']]),{width:2,ragged:1,blanks:1,whitespace:2,formulas:1,examples:['2 (1)']});
 });

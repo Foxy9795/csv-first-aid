@@ -7,17 +7,35 @@
   const separators = [',', ';', '\t', '|'];
   const maxCells = 300000;
   function parse(text, separator = ',') {
+    return parseRecords(text, separator);
+  }
+  function parseRecords(text, separator, sampleLimit = 0) {
     if (!separators.includes(separator)) throw new Error('Choose a supported delimiter.');
     text = String(text).replace(/^\uFEFF/, '');
     if (!text) return [];
     if (text.length > 5 * 1024 * 1024) throw new Error('Input exceeds the 5 Mi-character limit.');
     const rows = [];
     let row = [], value = '', state = 0, line = 1, cells = 0, pending = false;
+    let sampleWidth = 0, sampleNonblank = false;
     function field() {
-      if (++cells > maxCells) throw new Error('Input exceeds the 300,000-cell limit.');
-      row.push(value); value = ''; state = 0;
+      if (sampleLimit) {
+        // The detector needs only record shape, not one stored value per cell.
+        sampleWidth++;
+        if (!sampleNonblank && value.trim()) sampleNonblank = true;
+      } else {
+        if (++cells > maxCells) throw new Error('Input exceeds the 300,000-cell limit.');
+        row.push(value);
+      }
+      value = ''; state = 0;
     }
-    function record() { field(); rows.push(row); row = []; pending = false; }
+    function record() {
+      field();
+      if (sampleLimit) {
+        rows.push({width: sampleWidth, nonblank: sampleNonblank});
+        sampleWidth = 0; sampleNonblank = false;
+      } else { rows.push(row); row = []; }
+      pending = false;
+    }
     for (let i = 0; i < text.length; i++) {
       let ch = text[i];
       const eol = ch === '\r' || ch === '\n';
@@ -28,7 +46,10 @@
           else state = 3;
         } else value += ch;
       } else if (ch === separator) { field(); pending = true; }
-      else if (eol) record();
+      else if (eol) {
+        record();
+        if (sampleLimit && rows.length === sampleLimit) return rows;
+      }
       else if (ch === '"' && state === 0) { state = 2; pending = true; }
       else {
         if (state === 3 || ch === '"') {
@@ -45,9 +66,9 @@
   function guess(text) {
     const candidates = separators.map(sep => {
       try {
-        const rows = parse(text, sep).slice(0, 150).filter(r => !blank(r));
+        const rows = parseRecords(text, sep, 150).filter(r => r.nonblank);
         const counts = new Map();
-        for (const row of rows) if (row.length > 1) counts.set(row.length, (counts.get(row.length) || 0) + 1);
+        for (const {width} of rows) if (width > 1) counts.set(width, (counts.get(width) || 0) + 1);
         const common = Math.max(0, ...counts.values());
         return { sep, score: rows.length ? common / rows.length * 100 + common : 0, valid: true };
       } catch { return { sep, score: -1, valid: false }; }

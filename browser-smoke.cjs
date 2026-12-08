@@ -75,6 +75,17 @@ async function run() {
     await until(()=>evalPage("document.getElementById('status').textContent.includes('tab-delimited')"));
     assert.equal(await evalPage("document.querySelector('#body em') === null"),true);
     assert.match(await evalPage("document.querySelector('#body').textContent"),/<em>label<\/em>/);
+    const tooManyCells = path.join(profile,'too-many-cells.csv');
+    await fs.writeFile(tooManyCells, 'a,b\n'.repeat(150001));
+    await cdp('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[tooManyCells]});
+    await until(()=>evalPage("document.getElementById('source').value.startsWith('a,b') && !document.getElementById('analyze').disabled"));
+    const capStatus = await evalPage("document.getElementById('status').textContent");
+    assert.match(capStatus,/300,000-cell limit/);
+    assert.equal(await evalPage("document.getElementById('download').disabled"),true);
+    assert.equal(await evalPage("document.getElementById('results').hidden"),true);
+    await evalPage("document.getElementById('download').click()");
+    assert.deepEqual((await fs.readdir(dl)).sort(),['sample-cleaned.csv']);
+    console.log('Oversized comma CSV: limit shown; preview and download blocked.');
     await evalPage("document.getElementById('clear').click()");
     assert.equal(await evalPage("document.getElementById('source').value"),'');
     await evalPage("document.getElementById('source').value = '\\\"unclosed'; document.getElementById('analyze').click()");
