@@ -3,27 +3,66 @@ const api = window.CSVFirstAid;
 const work = window.CSVWorkbench;
 const $ = id => document.getElementById(id);
 const limit = 5 * 1024 * 1024;
-let result = null, filename = 'cleaned', readVersion = 0;
+let result = null, filename = 'cleaned', readVersion = 0, reading = false, decodedSource = false;
+let pendingReplacement = null;
+let generation = 0, binding = null;
 const delimiter = value => value === 'tab' ? '\t' : value;
 const nameDelimiter = value => ({ ',': 'comma', ';': 'semicolon', '\t': 'tab', '|': 'pipe' })[value];
 function status(message, failed = false) { $('status').textContent = message; $('status').dataset.error = String(failed); }
 function dirty(message = 'Changes made. Analyze again to refresh the preview.') {
-  result = null; $('download').disabled = true; $('omit-confirm').checked = false; $('results').hidden = true; status(message);
+  generation++; result = null; $('download').disabled = true; $('save-report').disabled = true; $('omit-confirm').checked = false; $('results').hidden = true; status(message);
 }
 function element(tag, value) { const el = document.createElement(tag); el.textContent = value; return el; }
-function run() {
+function setReading(value) {
+  reading = value;
+  $('analyze').disabled = value;
+}
+function cancelRead() {
+  pendingReplacement = null;
+  readVersion++;
+  setReading(false);
+  $('file').value = '';
+}
+function capture() {
+  return {generation, readVersion, decodedSource, encoding:$('file-encoding').value,
+    source:$('source').value, settings:getSettings(), binding, filename};
+}
+function isCurrent(c) {
+  return !reading && c && c.generation === generation && c.readVersion === readVersion &&
+    c.decodedSource === decodedSource && c.encoding === $('file-encoding').value &&
+    c.source === $('source').value &&
+    JSON.stringify(c.settings) === JSON.stringify(getSettings()) && c.binding === binding && c.filename === filename;
+}
+function parseCurrent(current) {
+  const options = {stripBOM: !current.decodedSource};
+  const selected = current.settings.separator;
+  const {sep, uncertain} = selected === 'auto'
+    ? api.guess(current.source, options) : {sep:delimiter(selected), uncertain:false};
+  return {sep, uncertain, raw:api.parse(current.source, sep, options)};
+}
+function showBinding() {
+  $('binding-state').textContent = binding ? 'Schema binding active.' : 'No active schema binding.';
+  $('detach-recipe').disabled = !binding;
+}
+async function run() {
+  if (reading) return;
   dirty('');
-  const source = $('source').value;
+  const current = capture();
+  const {source, settings} = current;
   if (!source) { status('Add data to analyze first.', true); return; }
   try {
-    const selected = $('separator').value;
-    const {sep, uncertain} = selected === 'auto' ? api.guess(source) : {sep: delimiter(selected), uncertain: false};
-    const raw = api.parse(source, sep);
+    if (current.binding) status('Checking the recipe input header…');
+    const {sep, uncertain, raw} = parseCurrent(current);
+    if (current.binding) {
+      const digest = await work.headerDigest(raw, settings);
+      if (!isCurrent(current)) return;
+      if (digest !== current.binding) throw Error('Input header does not match the schema-bound recipe.');
+    }
     const info = api.inspect(raw);
     const plan = work.analyze(raw, {header:$('header').checked, keys:$('keys').value, order:$('order').value,
-      rename:$('rename').value, checks:$('checks').value, removeDuplicates:$('duplicates').checked});
+      rename:$('rename').value, checks:settings.checks, removeDuplicates:$('duplicates').checked});
     const {output, changes} = api.repair(plan.output, {
-      trim: $('trim').checked, removeBlank: $('blank').checked, pad: $('pad').checked, spreadsheet: $('safe').checked
+      header: settings.header, trim: $('trim').checked, removeBlank: $('blank').checked, pad: $('pad').checked, spreadsheet: $('safe').checked
     });
     const outSep = $('out').value === 'same' ? sep : delimiter($('out').value);
     const cols = output.reduce((n,row) => Math.max(n,row.length),0);
@@ -51,7 +90,7 @@ function run() {
     status('Analyzed as ' + nameDelimiter(sep) + '-delimited.' + (uncertain ? uncertainMessage : ''));
     $('results').hidden = false;
     const {output: unused, ...audit} = plan;
-    result = { output, sep: outSep, report: { version:1, inputRows:raw.length, outputRows:output.length,
+    result = { current, output, sep: outSep, report: { version:1, inputRows:raw.length, outputRows:output.length,
       inputDelimiter:nameDelimiter(sep), outputDelimiter:nameDelimiter(outSep), delimiterUncertain:uncertain, input:info, repairs:changes, ...audit } };
     $('work-stats').textContent = audit.duplicateGroups + ' duplicate-key groups; ' + audit.conflictingGroups +
       ' conflicting groups kept; ' + audit.exactDuplicates + ' exact repeats found and ' + audit.removedDuplicates +
@@ -69,13 +108,40 @@ function run() {
     $('work-report').hidden = false;
     $('omit-review').hidden = !audit.omittedColumns;
     updateExport();
-  } catch (err) { status(err.message, true); }
+  } catch (err) { if (isCurrent(current)) status(err.message, true); }
 }
-$('source').addEventListener('input', () => { readVersion++; dirty(); });
+function fullEditorSelection() {
+  const editor = $('source');
+  return editor.selectionStart === 0 && editor.selectionEnd === editor.value.length;
+}
+// Capture the selection before native editing: by input it has collapsed.
+// Paste is also observed for browsers that don't emit a paste beforeinput.
+$('source').addEventListener('paste', event => {
+  pendingReplacement = fullEditorSelection() ? {event,type:'insertFromPaste'} : null;
+});
+$('source').addEventListener('beforeinput', event => {
+  pendingReplacement = event.inputType?.startsWith('insert') && fullEditorSelection()
+    ? {event,type:event.inputType} : null;
+});
+$('source').addEventListener('input', event => {
+  const replacement = pendingReplacement && !pendingReplacement.event.defaultPrevented &&
+    event.inputType === pendingReplacement.type;
+  if (decodedSource && (replacement || !$('source').value)) {
+    decodedSource = false;
+    filename = 'cleaned';
+  }
+  cancelRead();
+  dirty();
+});
+$('file-encoding').addEventListener('change', () => {
+  cancelRead();
+  dirty('File encoding changed. Reopen a file to apply it. Text already in the editor is unchanged.');
+});
 for (const id of Object.keys(work.schema)) $(id).addEventListener(
   ['keys','order','rename','checks'].includes(id) ? 'input' : 'change', () => dirty());
 function updateExport() {
-  $('download').disabled = !result || !result.output.length ||
+  $('save-report').disabled = !isCurrent(result?.current);
+  $('download').disabled = !isCurrent(result?.current) || !result.output.length ||
     (result.report.omittedColumns > 0 && !$('omit-confirm').checked);
 }
 $('omit-confirm').addEventListener('change', updateExport);
@@ -90,14 +156,47 @@ function setSettings(o) {
 }
 $('make-recipe').addEventListener('click', () => {
   $('recipe').value=JSON.stringify(getSettings(),null,2);
-  $('recipe-status').textContent='Recipe created. Copy this JSON to reuse the same column layout and options.';
+  $('recipe-status').textContent='Unbound version 1 recipe created. This does not change any active binding.';
+});
+let recipeRequest = 0;
+$('recipe').addEventListener('input', () => { recipeRequest++; });
+$('make-recipe').addEventListener('click', () => { recipeRequest++; });
+$('make-bound-recipe').addEventListener('click', async () => {
+  const request = ++recipeRequest;
+  if (reading) return;
+  const current = capture();
+  const stillCurrent = () => request === recipeRequest && isCurrent(current);
+  try {
+    if (!current.source) throw Error('Add data before creating a schema-bound recipe.');
+    const {raw} = parseCurrent(current);
+    const headerSha256 = await work.headerDigest(raw, current.settings);
+    if (!stillCurrent()) return;
+    $('recipe').value = JSON.stringify({...current.settings, version:2, headerSha256}, null, 2);
+    $('recipe-status').textContent = 'Version 2 recipe created; apply it to activate its schema binding.';
+  } catch (err) {
+    if (stillCurrent()) $('recipe-status').textContent = err.message;
+  }
 });
 $('apply-recipe').addEventListener('click', () => {
-  try { setSettings(work.parseRecipe($('recipe').value)); $('recipe-status').textContent='Recipe applied. Analyze the new input and review any exclusions.'; }
-  catch(err) { $('recipe-status').textContent=err.message; }
+  recipeRequest++;
+  try {
+    const recipe = work.parseRecipe($('recipe').value);
+    binding = recipe.version === 2 ? recipe.headerSha256 : null;
+    setSettings(recipe);
+    showBinding();
+    $('recipe-status').textContent = binding ? 'Schema-bound recipe applied. Analyze to verify the input header.' :
+      'Unbound version 1 recipe applied. Analyze the new input and review any exclusions.';
+  } catch (err) { $('recipe-status').textContent = err.message; }
 });
+$('detach-recipe').addEventListener('click', () => {
+  recipeRequest++;
+  binding = null;
+  showBinding();
+  dirty('Schema binding removed; analyze again for unbound output.');
+});
+showBinding();
 $('work-example').addEventListener('click', () => {
-  readVersion++; $('file').value=''; filename='workbench-demo-cleaned';
+  cancelRead(); decodedSource = false; filename='workbench-demo-cleaned';
   $('source').value='order_id,customer,status,notes\n0007,Amira,Queued,Priority\n0007,Amira,Queued,Priority\n0008,Omar,Queued,Review\n0008,Omar,Shipped,Review\n,Unknown,Queued,No key\n';
   setSettings({separator:'auto',out:'same',trim:false,blank:false,pad:false,safe:true,header:true,
     duplicates:true,keys:'1',order:'1,3,2',rename:'3=Order status',checks:''});
@@ -105,48 +204,53 @@ $('work-example').addEventListener('click', () => {
 });
 $('analyze').addEventListener('click', run);
 $('clear').addEventListener('click', () => {
-  readVersion++; filename = 'cleaned'; $('file').value = ''; $('source').value = '';
+  cancelRead(); decodedSource = false; filename = 'cleaned'; $('source').value = '';
   dirty('Data cleared.'); $('source').focus();
 });
 $('example').addEventListener('click', () => {
-  readVersion++; $('file').value = ''; filename = 'sample-cleaned';
+  cancelRead(); decodedSource = false; filename = 'sample-cleaned';
   $('source').value = 'item;notes;qty\nPencils;" blue; green ";2\nErasers;Needs reorder\n;;\nLabels;"line one\nline two";=1+1\n';
   $('separator').value = 'auto'; run();
 });
 $('file').addEventListener('change', async () => {
   const file = $('file').files[0]; if (!file) return;
+  pendingReplacement = null;
   const version = ++readVersion;
+  const mode = $('file-encoding').value;
   filename = 'cleaned';
+  decodedSource = false;
   $('source').value = '';
   dirty('Reading file…');
-  $('analyze').disabled = true;
+  setReading(true);
   try {
     if (file.size > limit) throw new Error('File exceeds 5 MiB. Split it before opening.');
     const bytes = await file.arrayBuffer();
     if (version !== readVersion) return;
-    let source;
-    try { source = new TextDecoder('utf-8',{fatal:true}).decode(bytes); }
-    catch { throw new Error('This file is not UTF-8. Save or export it as UTF-8, then try again.'); }
+    if (bytes.byteLength > limit) throw new Error('File exceeds 5 MiB. Split it before opening.');
+    const source = api.decodeUpload(bytes, mode);
     // A textarea normalizes input newlines to LF. Record this in the README.
     $('source').value = source;
+    decodedSource = true;
     filename = (file.name.replace(/\.[^.]*$/, '').slice(0,100) || 'file').replace(/[^\p{L}\p{N}._ -]/gu, '_') + '-cleaned';
+    setReading(false);
     run();
   } catch (err) { if (version === readVersion) status(err.message, true); }
-  finally { $('analyze').disabled = false; }
+  finally { if (version === readVersion) setReading(false); }
 });
 $('download').addEventListener('click', () => {
-  if (!result || $('download').disabled) return;
+  if (!isCurrent(result?.current) || $('download').disabled ||
+      (result.report.omittedColumns > 0 && !$('omit-confirm').checked)) return;
   const tsv = result.sep === '\t';
-  const blob = new Blob([api.serialize(result.output, result.sep)], {type: tsv ? 'text/tab-separated-values;charset=utf-8' : 'text/csv;charset=utf-8'});
+  const blob = new Blob([api.serialize(result.output, result.sep, {header:result.current.settings.header})], {type: tsv ? 'text/tab-separated-values;charset=utf-8' : 'text/csv;charset=utf-8'});
   const url = URL.createObjectURL(blob), link = document.createElement('a');
-  link.href = url; link.download = filename + (tsv ? '.tsv' : '.csv');
+  link.href = url; link.download = result.current.filename + (tsv ? '.tsv' : '.csv');
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 });
 
 
 $('save-report').addEventListener('click', () => {
-  if (!result) return;
+  if (!isCurrent(result?.current)) return;
   const blob = new Blob([JSON.stringify(result.report, null, 2) + '\n'], {type:'application/json'});
   const url=URL.createObjectURL(blob), link=element('a','');
   link.href=url; link.download='csv-quality-report.json';

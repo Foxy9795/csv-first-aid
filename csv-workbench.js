@@ -144,13 +144,36 @@
     if (json.length > 20000) throw Error('Recipe exceeds the 20,000-character limit.');
     let o;
     try { o=JSON.parse(json); } catch { throw Error('Recipe is not valid JSON.'); }
-    if (o && o.version === 1 && !Object.hasOwn(o, 'checks')) o.checks = '';
-    if (!o || o.version !== 1 || Object.keys(o).length !== Object.keys(schema).length+1)
-      throw Error('Expected a complete version 1 recipe from CSV First Aid.');
+    const bound = o?.version === 2;
+    if (o && (bound || o.version === 1) && !Object.hasOwn(o, 'checks')) o.checks = '';
+    if (!o || (!bound && o.version !== 1) || Object.keys(o).length !== Object.keys(schema).length + (bound ? 2 : 1))
+      throw Error('Expected a complete CSV First Aid recipe (version 1 or 2).');
     for (const [name, type] of Object.entries(schema))
       if (Array.isArray(type) ? !type.includes(o[name]) : typeof o[name] !== type || (name === 'checks' && o[name].length > 4000))
         throw Error('Recipe has an invalid or missing setting: ' + name + '.');
+    if (bound && (!o.header || o.separator === 'auto' || typeof o.headerSha256 !== 'string' ||
+        !/^[0-9a-f]{64}$/.test(o.headerSha256)))
+      throw Error('A version 2 recipe requires an explicit delimiter, a header, and a valid header digest.');
     return o;
   }
-  return {analyze, parseRecipe, schema};
+  async function headerDigest(rows, config, cryptoProvider = globalThis.crypto) {
+    if (!config.header || !schema.separator.includes(config.separator) || config.separator === 'auto')
+      throw Error('Choose an explicit delimiter and enable the header before using a schema-bound recipe.');
+    const header = rows[0];
+    if (!header?.length || header.some(name => typeof name !== 'string' || !name.trim()) ||
+        new Set(header.map(name => name.trim().toLowerCase())).size !== header.length)
+      throw Error('Schema-bound recipes require nonblank, distinct input headers.');
+    if (rows.slice(1).some(row => row.length > header.length))
+      throw Error('A data row has more fields than the schema-bound input header.');
+    if (!cryptoProvider?.subtle || typeof TextEncoder === 'undefined')
+      throw Error('Schema binding is unavailable here (Web Crypto is required).');
+    try {
+      const encoded = new TextEncoder().encode(JSON.stringify(['csv-first-aid:ordered-input-header:v2', header]));
+      const digest = await cryptoProvider.subtle.digest('SHA-256', encoded);
+      return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+    } catch {
+      throw Error('Could not compute the schema-bound input header digest.');
+    }
+  }
+  return {analyze, parseRecipe, schema, headerDigest};
 });

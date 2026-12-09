@@ -6,12 +6,40 @@
   'use strict';
   const separators = [',', ';', '\t', '|'];
   const maxCells = 300000;
-  function parse(text, separator = ',') {
-    return parseRecords(text, separator);
+  function decodeUpload(buffer, mode = 'unicode') {
+    if (mode !== 'unicode' && mode !== 'windows-1252') throw new Error('Choose a supported file encoding.');
+    const bytes = new Uint8Array(buffer);
+    const starts = (...prefix) => prefix.every((v,i) => bytes[i] === v);
+    if (starts(0x00,0x00,0xfe,0xff) || starts(0xff,0xfe,0x00,0x00)) {
+      throw new Error('UTF-32 is not supported. Re-export the file as UTF-8.');
+    }
+    let encoding = 'utf-8', skip = 0;
+    if (starts(0xef,0xbb,0xbf)) skip = 3;
+    else if (starts(0xff,0xfe)) { encoding = 'utf-16le'; skip = 2; }
+    else if (starts(0xfe,0xff)) { encoding = 'utf-16be'; skip = 2; }
+    if (mode === 'windows-1252') {
+      if (skip) throw new Error('The file starts with a Unicode BOM. Choose UTF-8 / Unicode BOM instead.');
+      encoding = mode;
+    }
+    try {
+      // Remove the detected byte signature once. Preserve any following
+      // literal U+FEFF instead of letting TextDecoder strip it again.
+      return new TextDecoder(encoding,{fatal:true,ignoreBOM:true}).decode(bytes.subarray(skip));
+    } catch {
+      const name = {'utf-8':'UTF-8','utf-16le':'UTF-16 LE','utf-16be':'UTF-16 BE',
+        'windows-1252':'Windows-1252'}[encoding];
+      throw new Error('Invalid ' + name + ' data. Re-export the file as UTF-8.' +
+        (encoding === 'utf-8' && !skip
+          ? ' If you know the file is Windows-1252, select that encoding and reopen it.' : ''));
+    }
   }
-  function parseRecords(text, separator, sampleLimit = 0) {
+  function parse(text, separator = ',', {stripBOM = true} = {}) {
+    return parseRecords(text, separator, 0, stripBOM);
+  }
+  function parseRecords(text, separator, sampleLimit = 0, stripBOM = true) {
     if (!separators.includes(separator)) throw new Error('Choose a supported delimiter.');
-    text = String(text).replace(/^\uFEFF/, '');
+    text = String(text);
+    if (stripBOM) text = text.replace(/^\uFEFF/, '');
     if (!text) return [];
     if (text.length > 5 * 1024 * 1024) throw new Error('Input exceeds the 5 Mi-character limit.');
     const rows = [];
@@ -63,10 +91,10 @@
     if (pending) record();
     return rows;
   }
-  function guess(text) {
+  function guess(text, {stripBOM = true} = {}) {
     const candidates = separators.map(sep => {
       try {
-        const rows = parseRecords(text, sep, 150).filter(r => r.nonblank);
+        const rows = parseRecords(text, sep, 150, stripBOM).filter(r => r.nonblank);
         const counts = new Map();
         for (const {width} of rows) if (width > 1) counts.set(width, (counts.get(width) || 0) + 1);
         const common = Math.max(0, ...counts.values());
@@ -96,8 +124,8 @@
   function repair(rows, options = {}) {
     let output = rows.map(row => row.map(v => options.trim ? v.trim() : v));
     const changes = { removed: 0, padded: 0, protected: 0 };
-    if (options.removeBlank) output = output.filter(row => {
-      if (!blank(row)) return true;
+    if (options.removeBlank) output = output.filter((row, index) => {
+      if ((options.header === true && index === 0) || !blank(row)) return true;
       changes.removed++; return false;
     });
     if (options.pad) {
@@ -111,11 +139,12 @@
     }));
     return { output, changes };
   }
-  function serialize(rows, separator = ',') {
+  function serialize(rows, separator = ',', {header = false} = {}) {
     if (!separators.includes(separator)) throw new Error('Choose a supported delimiter.');
-    const escaped = v => v.includes(separator) || /["\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
-    return rows.length ? rows.map(row => row.map(escaped).join(separator)).join('\r\n') + '\r\n' : '';
+    const escaped = (v, first) => (first && v.startsWith('\uFEFF')) || v.includes(separator) || /["\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    return rows.length ? rows.map((row,i) => row.map((v,j) => header === true && i === 0 && row.length === 1 && v === ''
+      ? '""' : escaped(v,i === 0 && j === 0)).join(separator)).join('\r\n') + '\r\n' : '';
   }
-  return { parse, guess, inspect, repair, serialize };
+  return { decodeUpload, parse, guess, inspect, repair, serialize };
 });
 
