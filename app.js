@@ -6,6 +6,7 @@ const limit = 5 * 1024 * 1024;
 let result = null, filename = 'cleaned', readVersion = 0, reading = false, decodedSource = false;
 let pendingReplacement = null;
 let generation = 0, binding = null;
+let settingsBeforeTutorial = null;
 const delimiter = value => value === 'tab' ? '\t' : value;
 const nameDelimiter = value => ({ ',': 'comma', ';': 'semicolon', '\t': 'tab', '|': 'pipe' })[value];
 function status(message, failed = false) { $('status').textContent = message; $('status').dataset.error = String(failed); }
@@ -126,11 +127,12 @@ $('source').addEventListener('beforeinput', event => {
 $('source').addEventListener('input', event => {
   const replacement = pendingReplacement && !pendingReplacement.event.defaultPrevented &&
     event.inputType === pendingReplacement.type;
-  if (decodedSource && (replacement || !$('source').value)) {
+  if ((decodedSource || settingsBeforeTutorial !== null) && (replacement || !$('source').value)) {
     decodedSource = false;
     filename = 'cleaned';
   }
   cancelRead();
+  if (replacement || !$('source').value) restoreSettingsAfterTutorial();
   dirty();
 });
 $('file-encoding').addEventListener('change', () => {
@@ -182,6 +184,7 @@ $('apply-recipe').addEventListener('click', () => {
   try {
     const recipe = work.parseRecipe($('recipe').value);
     binding = recipe.version === 2 ? recipe.headerSha256 : null;
+    settingsBeforeTutorial = null;
     setSettings(recipe);
     showBinding();
     $('recipe-status').textContent = binding ? 'Schema-bound recipe applied. Analyze to verify the input header.' :
@@ -195,25 +198,38 @@ $('detach-recipe').addEventListener('click', () => {
   dirty('Schema binding removed; analyze again for unbound output.');
 });
 showBinding();
-$('work-example').addEventListener('click', () => {
-  cancelRead(); decodedSource = false; filename='workbench-demo-cleaned';
-  $('source').value='order_id,customer,status,notes\n0007,Amira,Queued,Priority\n0007,Amira,Queued,Priority\n0008,Omar,Queued,Review\n0008,Omar,Shipped,Review\n,Unknown,Queued,No key\n';
-  setSettings({separator:'auto',out:'same',trim:false,blank:false,pad:false,safe:true,header:true,
-    duplicates:true,keys:'1',order:'1,3,2',rename:'3=Order status',checks:''});
+const basicTutorialSettings = {separator:'auto',out:'same',trim:false,blank:false,pad:false,safe:true,
+  header:false,duplicates:false,keys:'',order:'',rename:'',checks:''};
+function startTutorial(source, name, settings) {
+  if (settingsBeforeTutorial === null) settingsBeforeTutorial = getSettings();
+  cancelRead(); decodedSource = false; filename = name;
+  $('source').value = source;
+  setSettings(settings);
   run();
+}
+function restoreSettingsAfterTutorial() {
+  if (settingsBeforeTutorial === null) return;
+  const settings = settingsBeforeTutorial;
+  settingsBeforeTutorial = null;
+  setSettings(settings);
+}
+$('work-example').addEventListener('click', () => {
+  startTutorial('order_id,customer,status,notes\n0007,Amira,Queued,Priority\n0007,Amira,Queued,Priority\n0008,Omar,Queued,Review\n0008,Omar,Shipped,Review\n,Unknown,Queued,No key\n',
+    'workbench-demo-cleaned', {...basicTutorialSettings,header:true,duplicates:true,keys:'1',order:'1,3,2',rename:'3=Order status'});
 });
 $('analyze').addEventListener('click', run);
 $('clear').addEventListener('click', () => {
   cancelRead(); decodedSource = false; filename = 'cleaned'; $('source').value = '';
+  restoreSettingsAfterTutorial();
   dirty('Data cleared.'); $('source').focus();
 });
 $('example').addEventListener('click', () => {
-  cancelRead(); decodedSource = false; filename = 'sample-cleaned';
-  $('source').value = 'item;notes;qty\nPencils;" blue; green ";2\nErasers;Needs reorder\n;;\nLabels;"line one\nline two";=1+1\n';
-  $('separator').value = 'auto'; run();
+  startTutorial('item;notes;qty\nPencils;" blue; green ";2\nErasers;Needs reorder\n;;\nLabels;"line one\nline two";=1+1\n',
+    'sample-cleaned', basicTutorialSettings);
 });
 $('file').addEventListener('change', async () => {
   const file = $('file').files[0]; if (!file) return;
+  restoreSettingsAfterTutorial();
   pendingReplacement = null;
   const version = ++readVersion;
   const mode = $('file-encoding').value;

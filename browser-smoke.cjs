@@ -136,6 +136,19 @@ async function run() {
       await cdp('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[file]});
     }
     const idValue = id => evalPage("document.getElementById(" + JSON.stringify(id) + ").value");
+    await evalPage("document.getElementById('separator').value=','; document.getElementById('order').value='2,1'; document.getElementById('rename').value='1=Identifier'; document.getElementById('header').checked=true; document.getElementById('keys').value=''; document.getElementById('duplicates').checked=false");
+    await evalPage("document.getElementById('work-example').click(); document.getElementById('workbench').open=false; document.getElementById('example').click(); document.getElementById('download').click()");
+    const cleanSample = await readDownload('sample-cleaned.csv','utf8');
+    assert.match(cleanSample,/^item;notes;qty\r\n/);
+    assert.doesNotMatch(cleanSample,/Order status/);
+    assert.equal(await idValue('order'),'');
+    const ownFile = await writeFixture('tutorial-exit.csv','id,value\n007,North\n');
+    await selectFile(ownFile);
+    await until(()=>evalPage("!document.getElementById('download').disabled && !document.getElementById('results').hidden"));
+    assert.equal(await idValue('order'),'2,1');
+    assert.equal(await idValue('rename'),'1=Identifier');
+    await evalPage("document.getElementById('download').click()");
+    assert.equal(await readDownload('tutorial-exit-cleaned.csv','utf8'),'value,Identifier\r\nNorth,007\r\n');
     const statusText = () => evalPage("document.getElementById('status').textContent");
     await evalPage("document.getElementById('keys').value=''; document.getElementById('order').value=''; document.getElementById('rename').value=''; document.getElementById('header').checked=false; document.getElementById('duplicates').checked=false; document.getElementById('out').value='same'");
     const importText = '\uFEFFname,city\r\nZoë,東京👋\r\n';

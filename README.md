@@ -18,6 +18,8 @@ Each tool keeps its own interface and setup. Start in its README; it does not ne
 2. Choose a text file, paste data, or click **Load sample**.
 3. Choose only the repairs you want, select **Analyze and preview**, and review the output before downloading a new copy. The original never changes.
 
+Each built-in example opens with its own repair presets. Opening a file, replacing all editor text, or clearing the editor restores the repair settings you had before the example. An active schema binding stays active; applying a recipe explicitly replaces the current settings.
+
 ## What it diagnoses and fixes
 
 - Recognizes comma, semicolon, tab, and pipe delimiters (manual override provided).
