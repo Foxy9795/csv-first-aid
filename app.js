@@ -4,7 +4,7 @@ const work = window.CSVWorkbench;
 const $ = id => document.getElementById(id);
 const limit = 5 * 1024 * 1024;
 let result = null, filename = 'cleaned', readVersion = 0, reading = false, decodedSource = false;
-let pendingReplacement = null;
+let pendingReplacement = null, uploadedSource = null;
 let generation = 0, binding = null;
 const delimiter = value => value === 'tab' ? '\t' : value;
 const nameDelimiter = value => ({ ',': 'comma', ';': 'semicolon', '\t': 'tab', '|': 'pipe' })[value];
@@ -24,13 +24,16 @@ function cancelRead() {
   $('file').value = '';
 }
 function capture() {
+  const editorSource = $('source').value;
+  // A textarea folds CR and CRLF to LF. Use the decoded file until the first edit.
+  const source = uploadedSource?.display === editorSource ? uploadedSource.text : editorSource;
   return {generation, readVersion, decodedSource, encoding:$('file-encoding').value,
-    source:$('source').value, settings:getSettings(), binding, filename};
+    source, editorSource, settings:getSettings(), binding, filename};
 }
 function isCurrent(c) {
   return !reading && c && c.generation === generation && c.readVersion === readVersion &&
     c.decodedSource === decodedSource && c.encoding === $('file-encoding').value &&
-    c.source === $('source').value &&
+    c.editorSource === $('source').value &&
     JSON.stringify(c.settings) === JSON.stringify(getSettings()) && c.binding === binding && c.filename === filename;
 }
 function parseCurrent(current) {
@@ -124,6 +127,7 @@ $('source').addEventListener('beforeinput', event => {
     ? {event,type:event.inputType} : null;
 });
 $('source').addEventListener('input', event => {
+  uploadedSource = null;
   const replacement = pendingReplacement && !pendingReplacement.event.defaultPrevented &&
     event.inputType === pendingReplacement.type;
   if (decodedSource && (replacement || !$('source').value)) {
@@ -196,7 +200,7 @@ $('detach-recipe').addEventListener('click', () => {
 });
 showBinding();
 $('work-example').addEventListener('click', () => {
-  cancelRead(); decodedSource = false; filename='workbench-demo-cleaned';
+  cancelRead(); uploadedSource = null; decodedSource = false; filename='workbench-demo-cleaned';
   $('source').value='order_id,customer,status,notes\n0007,Amira,Queued,Priority\n0007,Amira,Queued,Priority\n0008,Omar,Queued,Review\n0008,Omar,Shipped,Review\n,Unknown,Queued,No key\n';
   setSettings({separator:'auto',out:'same',trim:false,blank:false,pad:false,safe:true,header:true,
     duplicates:true,keys:'1',order:'1,3,2',rename:'3=Order status',checks:''});
@@ -204,11 +208,11 @@ $('work-example').addEventListener('click', () => {
 });
 $('analyze').addEventListener('click', run);
 $('clear').addEventListener('click', () => {
-  cancelRead(); decodedSource = false; filename = 'cleaned'; $('source').value = '';
+  cancelRead(); uploadedSource = null; decodedSource = false; filename = 'cleaned'; $('source').value = '';
   dirty('Data cleared.'); $('source').focus();
 });
 $('example').addEventListener('click', () => {
-  cancelRead(); decodedSource = false; filename = 'sample-cleaned';
+  cancelRead(); uploadedSource = null; decodedSource = false; filename = 'sample-cleaned';
   $('source').value = 'item;notes;qty\nPencils;" blue; green ";2\nErasers;Needs reorder\n;;\nLabels;"line one\nline two";=1+1\n';
   $('separator').value = 'auto'; run();
 });
@@ -218,6 +222,7 @@ $('file').addEventListener('change', async () => {
   const version = ++readVersion;
   const mode = $('file-encoding').value;
   filename = 'cleaned';
+  uploadedSource = null;
   decodedSource = false;
   $('source').value = '';
   dirty('Reading file…');
@@ -228,8 +233,8 @@ $('file').addEventListener('change', async () => {
     if (version !== readVersion) return;
     if (bytes.byteLength > limit) throw new Error('File exceeds 5 MiB. Split it before opening.');
     const source = api.decodeUpload(bytes, mode);
-    // A textarea normalizes input newlines to LF. Record this in the README.
     $('source').value = source;
+    uploadedSource = {text:source, display:$('source').value};
     decodedSource = true;
     filename = (file.name.replace(/\.[^.]*$/, '').slice(0,100) || 'file').replace(/[^\p{L}\p{N}._ -]/gu, '_') + '-cleaned';
     setReading(false);
