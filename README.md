@@ -16,7 +16,7 @@ Each tool keeps its own interface and setup. Start in its README; it does not ne
 
 [Try CSV First Aid in your browser](https://foxy9795.github.io/csv-first-aid/) with the built-in sample. Files and edits stay in your tab. You can also keep a local copy for offline use.
 
-1. Download this repository as a ZIP, extract it, and open **index.html** in a modern browser. Keep the HTML, CSS and three app scripts together. No server, account, installs, or internet connection needed.
+1. [Download the offline ZIP](https://github.com/Foxy9795/csv-first-aid/releases/download/portable-preview.2/csv-first-aid-portable-preview.2.zip), extract all files into the same folder, and open **index.html** in a modern browser. The [release page](https://github.com/Foxy9795/csv-first-aid/releases/tag/portable-preview.2) includes a SHA-256 checksum.
 2. Choose a text file, paste data, or click **Load sample**.
 3. Choose only the repairs you want, select **Analyze and preview**, and review the output before downloading a new copy. The original never changes.
 
