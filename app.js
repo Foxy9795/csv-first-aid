@@ -221,6 +221,9 @@ $('file').addEventListener('change', async () => {
   pendingReplacement = null;
   const version = ++readVersion;
   const mode = $('file-encoding').value;
+  // Remember the current text and source metadata so a replacement that
+  // fails to decode can restore them instead of leaving the editor empty.
+  const previous = { value: $('source').value, uploadedSource, decodedSource, filename };
   filename = 'cleaned';
   uploadedSource = null;
   decodedSource = false;
@@ -239,8 +242,15 @@ $('file').addEventListener('change', async () => {
     filename = (file.name.replace(/\.[^.]*$/, '').slice(0,100) || 'file').replace(/[^\p{L}\p{N}._ -]/gu, '_') + '-cleaned';
     setReading(false);
     run();
-  } catch (err) { if (version === readVersion) status(err.message, true); }
-  finally { if (version === readVersion) setReading(false); }
+  } catch (err) {
+    if (version === readVersion) {
+      $('source').value = previous.value;
+      uploadedSource = previous.uploadedSource;
+      decodedSource = previous.decodedSource;
+      filename = previous.filename;
+      status(err.message, true);
+    }
+  } finally { if (version === readVersion) setReading(false); }
 });
 $('download').addEventListener('click', () => {
   if (!isCurrent(result?.current) || $('download').disabled ||
