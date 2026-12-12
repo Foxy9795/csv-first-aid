@@ -34,6 +34,22 @@ test('auto-detection does not fall back to the wrong delimiter at the import cap
 test('diagnostics independently count rows and formula-like cells',() => {
   assert.deepEqual(inspect([['a','b'],['abc'],['',' '],[' +1','z']]),{width:2,ragged:1,blanks:1,whitespace:2,formulas:1,examples:['2 (1)']});
 });
+test('explicitly delimited blank records report uneven widths without changing repairs',() => {
+  const rows = parse('id,name\r\n1,Ada\r\n,,\r\n');
+  assert.deepEqual(inspect(rows),{width:2,ragged:1,blanks:1,whitespace:0,formulas:0,examples:['3 (3)']});
+  assert.deepEqual(repair(rows,{pad:true}),{
+    output:[['id','name',''],['1','Ada',''],['','','']],
+    changes:{removed:0,padded:2,protected:0}
+  });
+  assert.deepEqual(repair(rows,{pad:true,removeBlank:true}),{
+    output:[['id','name'],['1','Ada']],
+    changes:{removed:1,padded:0,protected:0}
+  });
+});
+test('blank and uneven counts are independent across record shapes',() => {
+  const rows = parse('a,b,c\r\n,\r\n,,\r\n\r\n"",""\r\n"","",""\r\n"",,\r\n""\r\n1,2\r\n');
+  assert.deepEqual(inspect(rows),{width:3,ragged:3,blanks:7,whitespace:0,formulas:0,examples:['2 (2)','5 (2)','9 (2)']});
+});
 test('repair makes deliberate changes without mutating input',() => {
   const original = [[' a ','b'],['  ',''],['\t＝1'],['@hello','q','z']];
   const fixed = repair(original,{trim:true,removeBlank:true,pad:true,spreadsheet:true});

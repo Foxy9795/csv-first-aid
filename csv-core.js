@@ -109,11 +109,13 @@
     const width = rows[0]?.length || 0;
     const result = { width, ragged: 0, blanks: 0, whitespace: 0, formulas: 0, examples: [] };
     rows.forEach((row, index) => {
-      if (row.length !== width && !blank(row)) {
+      const isBlank = blank(row);
+      // Delimiters still define a row's shape when every field is blank.
+      if (row.length !== width && (row.length > 1 || !isBlank)) {
         result.ragged++;
         if (result.examples.length < 8) result.examples.push((index + 1) + ' (' + row.length + ')');
       }
-      if (blank(row)) result.blanks++;
+      if (isBlank) result.blanks++;
       for (const value of row) {
         if (value !== value.trim()) result.whitespace++;
         if (dangerous(value)) result.formulas++;
