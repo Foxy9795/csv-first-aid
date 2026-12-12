@@ -14,6 +14,8 @@ Each tool keeps its own interface and setup. Start in its README; it does not ne
 
 ## Get started
 
+[Try CSV First Aid in your browser](https://foxy9795.github.io/csv-first-aid/) with the built-in sample. Files and edits stay in your tab. You can also keep a local copy for offline use.
+
 1. Download this repository as a ZIP, extract it, and open **index.html** in a modern browser. Keep the HTML, CSS and three app scripts together. No server, account, installs, or internet connection needed.
 2. Choose a text file, paste data, or click **Load sample**.
 3. Choose only the repairs you want, select **Analyze and preview**, and review the output before downloading a new copy. The original never changes.
