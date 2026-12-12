@@ -78,10 +78,16 @@ async function run() {
     $('caption').textContent = 'Showing up to 25 rows and 20 columns. Long cell text is shortened in the preview only.';
     const header = element('tr', '');
     const index = element('th', 'Row'); index.scope = 'col'; header.append(index);
-    for (let i = 0; i < Math.min(cols,20); i++) { const h = element('th','Col ' + (i+1)); h.scope = 'col'; header.append(h); }
+    const useHeaders = $('header').checked && output.length;
+    const headerRow = useHeaders ? output[0] : null;
+    for (let i = 0; i < Math.min(cols,20); i++) {
+      const name = headerRow ? String(headerRow[i] ?? '').trim() : '';
+      const h = element('th', name || 'Col ' + (i+1)); h.scope = 'col'; header.append(h);
+    }
     $('head').replaceChildren(header);
     const fragment = document.createDocumentFragment();
-    output.slice(0,25).forEach((row,i) => {
+    const previewRows = useHeaders ? output.slice(1, 26) : output.slice(0, 25);
+    previewRows.forEach((row,i) => {
       const tr = element('tr', ''); const n = element('th',i+1); n.scope = 'row'; tr.append(n);
       for (let j = 0; j < Math.min(cols,20); j++) {
         const v = row[j] ?? ''; tr.append(element('td', v.length > 180 ? v.slice(0,179) + '…' : v));

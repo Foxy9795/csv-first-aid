@@ -150,6 +150,8 @@ async function run() {
     assert.match(await evalPage("document.getElementById('status').textContent"),/Unclosed/);
     assert.equal(await evalPage("document.getElementById('download').disabled"),true);
     await evalPage("document.getElementById('workbench').open = true; document.getElementById('work-example').click()");
+    assert.deepEqual(await evalPage("[...document.querySelectorAll('#head th')].map(th => th.textContent)"),['Row','order_id','Order status','customer']);
+    assert.deepEqual(await evalPage("[...document.querySelector('#body tr').children].map(c => c.textContent)"),['1','0007','Queued','Amira']);
     assert.match(await evalPage("document.getElementById('work-stats').textContent"),/1 conflicting groups kept/);
     assert.match(await evalPage("document.getElementById('work-issues').textContent"),/4, 5/);
     assert.equal(await evalPage("document.getElementById('download').disabled"),true);
