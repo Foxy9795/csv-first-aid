@@ -40,11 +40,14 @@
     if (!separators.includes(separator)) throw new Error('Choose a supported delimiter.');
     text = String(text);
     if (stripBOM) text = text.replace(/^\uFEFF/, '');
-    if (!text) return [];
+    if (!text) return sampleLimit ? {rows: [], incomplete: false} : [];
     if (text.length > 5 * 1024 * 1024) throw new Error('Input exceeds the 5 Mi-character limit.');
     const rows = [];
     let row = [], value = '', state = 0, line = 1, cells = 0, pending = false;
-    let sampleWidth = 0, sampleNonblank = false;
+    let sampleWidth = 0, sampleNonblank = false, sampledRecords = 0;
+    // Skip blank records without making auto-detection scan an unbounded preamble.
+    const sampleRecordBudget = 4096;
+    const sampleExtendedCharacterBudget = 64 * 1024;
     function field() {
       if (sampleLimit) {
         // The detector needs only record shape, not one stored value per cell.
@@ -59,12 +62,17 @@
     function record() {
       field();
       if (sampleLimit) {
-        rows.push({width: sampleWidth, nonblank: sampleNonblank});
+        if (sampleNonblank) rows.push({width: sampleWidth});
         sampleWidth = 0; sampleNonblank = false;
       } else { rows.push(row); row = []; }
       pending = false;
     }
     for (let i = 0; i < text.length; i++) {
+      // Retain the original first-150-record behavior for wide valid rows.
+      // Only extra scanning caused by skipped blanks gets the character cap.
+      if (sampleLimit && sampledRecords >= sampleLimit && i >= sampleExtendedCharacterBudget) {
+        return {rows, incomplete: true};
+      }
       let ch = text[i];
       const eol = ch === '\r' || ch === '\n';
       if (eol && ch === '\r' && text[i + 1] === '\n') { i++; ch = '\r\n'; }
@@ -76,7 +84,12 @@
       } else if (ch === separator) { field(); pending = true; }
       else if (eol) {
         record();
-        if (sampleLimit && rows.length === sampleLimit) return rows;
+        if (sampleLimit) {
+          if (rows.length === sampleLimit) return {rows, incomplete: false};
+          if (++sampledRecords === sampleRecordBudget) {
+            return {rows, incomplete: i + 1 < text.length};
+          }
+        }
       }
       else if (ch === '"' && state === 0) { state = 2; pending = true; }
       else {
@@ -89,19 +102,19 @@
     }
     if (state === 2) throw new Error('Unclosed quoted field at end of input (line ' + line + ').');
     if (pending) record();
-    return rows;
+    return sampleLimit ? {rows, incomplete: false} : rows;
   }
   function guess(text, {stripBOM = true} = {}) {
     const candidates = separators.map(sep => {
       try {
-        const rows = parseRecords(text, sep, 150, stripBOM).filter(r => r.nonblank);
+        const {rows, incomplete} = parseRecords(text, sep, 150, stripBOM);
         const counts = new Map();
         for (const {width} of rows) if (width > 1) counts.set(width, (counts.get(width) || 0) + 1);
         const common = Math.max(0, ...counts.values());
-        return { sep, score: rows.length ? common / rows.length * 100 + common : 0, valid: true };
-      } catch { return { sep, score: -1, valid: false }; }
+        return { sep, score: rows.length ? common / rows.length * 100 + common : 0, incomplete };
+      } catch { return { sep, score: -1, incomplete: false }; }
     }).sort((a, b) => b.score - a.score);
-    return { sep: candidates[0].sep, uncertain: candidates[0].score <= 0 || candidates[0].score === candidates[1].score };
+    return { sep: candidates[0].sep, uncertain: candidates.some(c => c.incomplete) || candidates[0].score <= 0 || candidates[0].score === candidates[1].score };
   }
   const blank = row => row.every(v => !v.trim());
   const dangerous = v => /^[\u0000-\u0020\u00A0\uFEFF]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]/u.test(v) || /^[\t\r\n]/.test(v);

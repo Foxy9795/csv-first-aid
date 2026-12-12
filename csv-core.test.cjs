@@ -84,3 +84,42 @@ test('seeded round-trip corpus for every delimiter',() => {
   }
 });
 
+
+test('delimiter detection samples data records even after blank preambles', () => {
+  for (const sep of [',', ';', '\t', '|']) {
+    const blanks = '\r\n'.repeat(85) + '  \n'.repeat(80);
+    const raw = blanks + 'id' + sep + 'amount\r\n0007' + sep + '26';
+    const chosen = guess(raw);
+    assert.deepEqual(chosen, {sep, uncertain:false});
+    const parsed = parse(raw, chosen.sep);
+    assert.equal(parsed.length, 167);
+    assert.deepEqual(parsed.slice(-2), [['id', 'amount'], ['0007', '26']]);
+  }
+});
+
+test('ignored blank sample records preserve quoted structure and ambiguous results', () => {
+  const blanks = '" "\r\n'.repeat(160);
+  const raw = blanks + 'a;"line one\r\nline two"\r\nb;"three"';
+  assert.deepEqual(guess(raw), {sep:';', uncertain:false});
+  assert.deepEqual(parse(raw, ';').at(-2), ['a', 'line one\r\nline two']);
+  assert.deepEqual(guess(blanks + 'a,b;c\nd,e;f'), {sep:',', uncertain:true});
+  assert.deepEqual(guess('\r\n'.repeat(160)), {sep:',', uncertain:true});
+});
+
+test('exhausting the blank-preamble sample budget is explicitly uncertain', () => {
+  const raw = 'a;b\r\n' + '\r\n'.repeat(5000) + '0007;26';
+  const result = guess(raw);
+  assert.deepEqual(result, {sep:';', uncertain:true});
+  assert.deepEqual(parse(raw, result.sep).at(-1), ['0007', '26']);
+  const noSample = '\r\n'.repeat(5000) + 'a;b\nc;d';
+  assert.deepEqual(guess(noSample), {sep:',', uncertain:true});
+  assert.deepEqual(parse(noSample, ';').at(-1), ['c', 'd']);
+});
+
+test('an oversized later blank field does not certify a partially scanned sample', () => {
+  const preamble = '\n'.repeat(160) + '"';
+  const longBlank = ' '.repeat(100000);
+  const raw = preamble + longBlank + '"\n' + 'a;b\nc;d';
+  assert.deepEqual(guess(raw), {sep:',', uncertain:true});
+  assert.deepEqual(parse(raw, ';').slice(-3), [[longBlank], ['a','b'], ['c','d']]);
+});
