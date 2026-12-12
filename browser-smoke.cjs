@@ -153,7 +153,11 @@ async function run() {
     assert.match(await evalPage("document.getElementById('work-stats').textContent"),/1 conflicting groups kept/);
     assert.match(await evalPage("document.getElementById('work-issues').textContent"),/4, 5/);
     assert.equal(await evalPage("document.getElementById('download').disabled"),true);
+    assert.equal(await evalPage("document.getElementById('download-hold').hidden"),false);
+    assert.match(await evalPage("document.getElementById('download-hold').textContent"),/excluded/);
     await evalPage("document.getElementById('omit-confirm').click(); document.getElementById('download').click()");
+    assert.equal(await evalPage("document.getElementById('download-hold').hidden"),true);
+    assert.equal(await evalPage("document.getElementById('download').disabled"),false);
     const upgraded = await readDownload('workbench-demo-cleaned.csv','utf8');
     assert.equal(upgraded,'order_id,Order status,customer\r\n0007,Queued,Amira\r\n0008,Queued,Omar\r\n0008,Shipped,Omar\r\n,Queued,Unknown\r\n');
     await evalPage("document.getElementById('save-report').click(); document.getElementById('make-recipe').click()");
