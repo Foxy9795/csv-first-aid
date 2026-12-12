@@ -44,6 +44,8 @@ Maximum 5 MiB for uploads, five mebicharacters for pasted text, 300,000 cells, a
 
 ## Development
 
+See the [contribution guide](CONTRIBUTING.md) for local setup, synthetic bug reports, and the tests to run before opening a pull request.
+
 ```sh
 node --test csv-core.test.cjs csv-workbench.test.cjs csv-import.test.cjs csv-binding.test.cjs a58-header.test.cjs
 node browser-smoke.cjs /path/to/edge-or-chrome
