@@ -208,6 +208,7 @@ async function run() {
     await selectFile(cp1252);
     await until(async()=>/Invalid UTF-8/.test(await statusText()));
     assert.equal(await evalPage("document.getElementById('download').disabled && document.getElementById('save-report').disabled"),true);
+    assert.equal(await idValue('source'),'\uFEFFname,city\nreplacement,Delhi');
     await evalPage("document.getElementById('file-encoding').value='windows-1252'; document.getElementById('file-encoding').dispatchEvent(new Event('change'))");
     await selectFile(cp1252);
     await until(async()=>String(await idValue('source')).includes('€'));
