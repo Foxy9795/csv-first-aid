@@ -10,7 +10,7 @@ const delimiter = value => value === 'tab' ? '\t' : value;
 const nameDelimiter = value => ({ ',': 'comma', ';': 'semicolon', '\t': 'tab', '|': 'pipe' })[value];
 function status(message, failed = false) { $('status').textContent = message; $('status').dataset.error = String(failed); }
 function dirty(message = 'Changes made. Analyze again to refresh the preview.') {
-  generation++; result = null; $('download').disabled = true; $('save-report').disabled = true; $('omit-confirm').checked = false; $('results').hidden = true; status(message);
+  generation++; result = null; $('download').disabled = true; $('save-report').disabled = true; $('omit-confirm').checked = false; $('download-hold').hidden = true; $('results').hidden = true; status(message);
 }
 function element(tag, value) { const el = document.createElement(tag); el.textContent = value; return el; }
 function setReading(value) {
@@ -147,6 +147,8 @@ function updateExport() {
   $('save-report').disabled = !isCurrent(result?.current);
   $('download').disabled = !isCurrent(result?.current) || !result.output.length ||
     (result.report.omittedColumns > 0 && !$('omit-confirm').checked);
+  $('download-hold').hidden = !(isCurrent(result?.current) && result.output.length &&
+    result.report.omittedColumns > 0 && !$('omit-confirm').checked);
 }
 $('omit-confirm').addEventListener('change', updateExport);
 function getSettings() {
